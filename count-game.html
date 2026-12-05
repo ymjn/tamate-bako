@@ -290,11 +290,12 @@
       item.type = "button";
       item.className = "item";
       item.textContent = emoji;
-      item.addEventListener("click", function () {
+      item.addEventListener("pointerdown", function (ev) {
+        ev.preventDefault();
         this.classList.toggle("counted");
         var counted = stage.querySelectorAll(".item.counted").length;
         playCount(counted);
-      });
+      }, { passive: false });
       stage.appendChild(item);
     }
 
@@ -311,7 +312,7 @@
       btn.type = "button";
       btn.className = "choice";
       btn.textContent = String(n);
-      btn.addEventListener("click", function () { onChoice(btn, n); });
+      btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); onChoice(btn, n); }, { passive: false });
       choices.appendChild(btn);
     });
   }
@@ -338,6 +339,7 @@
     }
   }
 
+  document.addEventListener("pointerdown", ensureAudio, { once: true });
   document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });

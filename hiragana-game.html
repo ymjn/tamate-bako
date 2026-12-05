@@ -331,7 +331,7 @@
       btn.type = "button";
       btn.className = "choice";
       btn.textContent = kana;
-      btn.addEventListener("click", function () { onChoice(btn, kana); });
+      btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); onChoice(btn, kana); }, { passive: false });
       choicesEl.appendChild(btn);
     });
     renderStars();
@@ -358,6 +358,7 @@
     }
   }
 
+  document.addEventListener("pointerdown", ensureAudio, { once: true });
   document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });

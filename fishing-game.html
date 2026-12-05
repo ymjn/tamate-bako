@@ -813,6 +813,7 @@
   }
 
   function onPondTap(ev) {
+    ev.preventDefault();
     ensureAudio();
     if (zukan.classList.contains("show")) return;
     var rect = pond.getBoundingClientRect();
@@ -840,7 +841,7 @@
     }
     // waiting(寄ってくる途中)とcaught(発表中)のタップは何もしない
   }
-  pond.addEventListener("click", onPondTap);
+  pond.addEventListener("pointerdown", onPondTap, { passive: false });
 
   // --- ずかん ---
   function renderZukan() {
@@ -856,12 +857,12 @@
       zukanGrid.appendChild(cell);
     });
   }
-  document.getElementById("zukan-btn").addEventListener("click", function () {
+  document.getElementById("zukan-btn").addEventListener("pointerdown", function (ev) { ev.preventDefault();
     ensureAudio();
     renderZukan();
     zukan.classList.add("show");
   });
-  document.getElementById("zukan-close").addEventListener("click", function () {
+  document.getElementById("zukan-close").addEventListener("pointerdown", function (ev) { ev.preventDefault();
     zukan.classList.remove("show");
   });
   zukan.addEventListener("click", function (ev) {
@@ -958,6 +959,7 @@
     requestAnimationFrame(step);
   }
 
+  document.addEventListener("pointerdown", ensureAudio, { once: true });
   document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });

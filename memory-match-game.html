@@ -290,7 +290,7 @@
       card.className = "card";
       card.textContent = "⭐️";
       card.dataset.emoji = emoji;
-      card.addEventListener("click", function () { onCardTap(card); });
+      card.addEventListener("pointerdown", function (ev) { ev.preventDefault(); onCardTap(card); }, { passive: false });
       board.appendChild(card);
     });
   }
@@ -338,6 +338,7 @@
     }
   }
 
+  document.addEventListener("pointerdown", ensureAudio, { once: true });
   document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });

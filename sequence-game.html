@@ -247,7 +247,7 @@
     btn.className = "pad";
     btn.textContent = pad.emoji;
     btn.style.background = pad.color;
-    btn.addEventListener("click", function () { onPadTap(i, btn); });
+    btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); onPadTap(i, btn); }, { passive: false });
     padsEl.appendChild(btn);
     padEls.push(btn);
   });

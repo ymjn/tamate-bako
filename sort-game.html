@@ -324,7 +324,7 @@
       btn.innerHTML =
         '<span class="box-icon">' + set[catIndex].icon + '</span>' +
         '<span class="box-basket">🧺</span>';
-      btn.addEventListener("click", function () { onBoxTap(btn, catIndex); });
+      btn.addEventListener("pointerdown", function (ev) { ev.preventDefault(); onBoxTap(btn, catIndex); }, { passive: false });
       boxesEl.appendChild(btn);
     });
     renderStars();
@@ -357,6 +357,7 @@
     }
   }
 
+  document.addEventListener("pointerdown", ensureAudio, { once: true });
   document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });
