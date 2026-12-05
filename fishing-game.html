@@ -857,12 +857,12 @@
       zukanGrid.appendChild(cell);
     });
   }
-  document.getElementById("zukan-btn").addEventListener("pointerdown", function (ev) { ev.preventDefault();
+  document.getElementById("zukan-btn").addEventListener("click", function () {
     ensureAudio();
     renderZukan();
     zukan.classList.add("show");
   });
-  document.getElementById("zukan-close").addEventListener("pointerdown", function (ev) { ev.preventDefault();
+  document.getElementById("zukan-close").addEventListener("click", function () {
     zukan.classList.remove("show");
   });
   zukan.addEventListener("click", function (ev) {
