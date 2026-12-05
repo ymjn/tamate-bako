@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>じゅんばんポン</title>
+<style>
+  :root { color-scheme: light; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: linear-gradient(135deg, #ffd6e8, #cdeaff, #fff3bf, #d9f7d9);
+    background-size: 400% 400%;
+    animation: bgshift 24s ease-in-out infinite;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Yu Gothic", system-ui, sans-serif;
+  }
+  @keyframes bgshift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 8vh 5vw 6vh;
+  }
+  /* いま「見る番」か「押す番」かを絵だけで伝える */
+  #turn-icon {
+    font-size: clamp(44px, 12vw, 72px);
+    line-height: 1;
+    margin-bottom: 2vh;
+  }
+  /* おぼえた順番の進み具合。押せた分だけ星が光る */
+  #progress {
+    font-size: clamp(22px, 6vw, 34px);
+    line-height: 1;
+    min-height: 1.2em;
+    letter-spacing: 5px;
+    margin-bottom: 4vh;
+  }
+  #pads {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+    width: 100%;
+    max-width: 420px;
+  }
+  .pad {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 36px;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.14);
+    font-size: clamp(52px, 16vw, 88px);
+    line-height: 1;
+    cursor: pointer;
+    touch-action: none;
+    transition: transform 0.15s ease, filter 0.15s ease;
+  }
+  .pad:active { transform: scale(0.93); }
+  .pad.lit {
+    transform: scale(1.1);
+    filter: brightness(1.25) drop-shadow(0 0 26px rgba(255, 220, 80, 0.95));
+  }
+  .particle {
+    position: absolute;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation-name: burst;
+    animation-timing-function: ease-out;
+    animation-fill-mode: forwards;
+  }
+  @keyframes burst {
+    0%   { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(var(--rot, 0deg)); opacity: 0; }
+  }
+  #celebrate {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22vw;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 1500;
+  }
+  #celebrate.show { animation: celebrate 1.1s ease-out forwards; }
+  @keyframes celebrate {
+    0%   { transform: scale(0.3) rotate(-8deg); opacity: 0; }
+    30%  { transform: scale(1.2) rotate(4deg); opacity: 1; }
+    60%  { transform: scale(1) rotate(-2deg); opacity: 1; }
+    100% { transform: scale(1.4) rotate(0deg); opacity: 0; }
+  }
+  #back-btn {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    text-decoration: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    z-index: 2000;
+    touch-action: manipulation;
+    transition: transform 0.15s ease;
+  }
+  #back-btn:active { transform: scale(0.9); }
+</style>
+</head>
+<body>
+<a id="back-btn" href="index-4plus.html" aria-label="もくじにもどる">⬅️</a>
+<div id="app">
+  <div id="turn-icon">👀</div>
+  <div id="progress"></div>
+  <div id="pads"></div>
+</div>
+<div id="celebrate">🎉</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var padsEl = document.getElementById("pads");
+  var turnIcon = document.getElementById("turn-icon");
+  var progress = document.getElementById("progress");
+  var celebrate = document.getElementById("celebrate");
+
+  // 4つのパッドは絵・色・音の高さをすべて変えて、区別しやすくする
+  var PADS = [
+    { emoji: "🐶", color: "#ffb3c1", freq: 392 },
+    { emoji: "🐱", color: "#ffe08a", freq: 523 },
+    { emoji: "🐰", color: "#b5e7a0", freq: 659 },
+    { emoji: "🐸", color: "#a0d8ef", freq: 784 }
+  ];
+
+  var MAX_LEN = 6;
+  var seqLength = 2;
+  var sequence = [];
+  var inputIndex = 0;
+  var accepting = false;
+
+  var audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch (e) { /* オーディオが使えない環境は無視 */ }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+  function withAudio(playFn) {
+    ensureAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === "running") {
+      playFn();
+    } else {
+      audioCtx.resume().then(playFn);
+    }
+  }
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+
+  function tone(freq, start, dur, type, vol) {
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.28, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  function playPadSound(i) {
+    withAudio(function () { tone(PADS[i].freq, audioCtx.currentTime, 0.28, "triangle", 0.3); });
+  }
+  function playMiss() {
+    withAudio(function () { tone(280, audioCtx.currentTime, 0.16, "sine", 0.13); });
+  }
+  function playClear() {
+    withAudio(function () {
+      var t0 = audioCtx.currentTime;
+      [523, 659, 784, 1047].forEach(function (freq, i) {
+        tone(freq, t0 + i * 0.09, 0.3, "sine", 0.3);
+      });
+    });
+  }
+
+  var PARTICLE_GLYPHS = ["✨", "⭐️", "💫", "🌟"];
+  function burstParticles(x, y) {
+    for (var i = 0; i < 8; i++) {
+      var p = document.createElement("div");
+      p.className = "particle";
+      p.textContent = PARTICLE_GLYPHS[Math.floor(Math.random() * PARTICLE_GLYPHS.length)];
+      var size = rand(16, 30);
+      p.style.fontSize = size + "px";
+      p.style.left = (x - size / 2) + "px";
+      p.style.top = (y - size / 2) + "px";
+      var angle = rand(0, Math.PI * 2);
+      var dist = rand(40, 110);
+      p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+      p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
+      p.style.setProperty("--rot", rand(-40, 40) + "deg");
+      p.style.animationDuration = "600ms";
+      document.body.appendChild(p);
+      (function (node) { setTimeout(function () { node.remove(); }, 650); })(p);
+    }
+  }
+
+  function showCelebration() {
+    celebrate.classList.remove("show");
+    void celebrate.offsetWidth;
+    celebrate.classList.add("show");
+  }
+
+  var padEls = [];
+  PADS.forEach(function (pad, i) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "pad";
+    btn.textContent = pad.emoji;
+    btn.style.background = pad.color;
+    btn.addEventListener("click", function () { onPadTap(i, btn); });
+    padsEl.appendChild(btn);
+    padEls.push(btn);
+  });
+
+  function renderProgress() {
+    var s = "";
+    for (var i = 0; i < sequence.length; i++) {
+      s += i < inputIndex ? "⭐️" : "☆";
+    }
+    progress.textContent = s;
+  }
+
+  function lightPad(i, dur) {
+    var el = padEls[i];
+    el.classList.add("lit");
+    playPadSound(i);
+    setTimeout(function () { el.classList.remove("lit"); }, dur || 420);
+  }
+
+  // 順番を見せる。終わったら「押す番」に切り替える
+  function playSequence() {
+    accepting = false;
+    inputIndex = 0;
+    renderProgress();
+    turnIcon.textContent = "👀";
+    sequence.forEach(function (padIndex, i) {
+      setTimeout(function () { lightPad(padIndex); }, 650 + i * 620);
+    });
+    setTimeout(function () {
+      accepting = true;
+      turnIcon.textContent = "👆";
+    }, 650 + sequence.length * 620);
+  }
+
+  function startRound(newLength) {
+    if (newLength) seqLength = Math.min(MAX_LEN, seqLength + 1);
+    sequence = [];
+    for (var i = 0; i < seqLength; i++) {
+      sequence.push(Math.floor(Math.random() * PADS.length));
+    }
+    setTimeout(playSequence, 500);
+  }
+
+  function onPadTap(i, el) {
+    if (!accepting) return;
+    lightPad(i, 300);
+    if (i === sequence[inputIndex]) {
+      inputIndex++;
+      renderProgress();
+      if (inputIndex >= sequence.length) {
+        accepting = false;
+        var r = el.getBoundingClientRect();
+        burstParticles(r.left + r.width / 2, r.top + r.height / 2);
+        playClear();
+        showCelebration();
+        turnIcon.textContent = "🎉";
+        startRound(true);
+      }
+    } else {
+      // まちがえたら終わりではなく、同じ順番をもう一度見せて再挑戦させる
+      accepting = false;
+      playMiss();
+      turnIcon.textContent = "👀";
+      inputIndex = 0;
+      renderProgress();
+      setTimeout(playSequence, 900);
+    }
+  }
+
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  // 最初の再生はブラウザの音声制限があるため、画面のどこかを
+  // 最初にタップしたタイミングで始める(絵で合図する)
+  turnIcon.textContent = "👆";
+  var started = false;
+  document.addEventListener("pointerdown", function () {
+    if (started) return;
+    started = true;
+    ensureAudio();
+    startRound(false);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>カードあわせ</title>
+<style>
+  :root { color-scheme: light; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: linear-gradient(135deg, #ffd6e8, #cdeaff, #fff3bf, #d9f7d9);
+    background-size: 400% 400%;
+    animation: bgshift 24s ease-in-out infinite;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Yu Gothic", system-ui, sans-serif;
+  }
+  @keyframes bgshift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 9vh 5vw 5vh;
+  }
+  /* そろえたペアの数を星で見せる。スコアではなく「あと少し」の目印 */
+  #stars {
+    font-size: clamp(22px, 6vw, 36px);
+    line-height: 1;
+    min-height: 1.2em;
+    letter-spacing: 4px;
+    margin-bottom: 3vh;
+  }
+  #board {
+    display: grid;
+    gap: 14px;
+    width: 100%;
+    max-width: 520px;
+  }
+  .card {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    border: none;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 8px 18px rgba(0,0,0,0.14);
+    font-size: clamp(40px, 13vw, 76px);
+    line-height: 1;
+    cursor: pointer;
+    touch-action: none;
+    transition: transform 0.18s ease, background 0.18s ease;
+  }
+  .card:active { transform: scale(0.93); }
+  .card.open {
+    background: rgba(255, 255, 255, 0.98);
+    animation: flipIn 0.28s ease-out;
+  }
+  @keyframes flipIn {
+    0%   { transform: scaleX(0.2); }
+    100% { transform: scaleX(1); }
+  }
+  .card.matched {
+    background: rgba(255, 241, 170, 0.95);
+    box-shadow: 0 8px 18px rgba(0,0,0,0.14), 0 0 0 3px rgba(255, 205, 60, 0.8);
+    pointer-events: none;
+    animation: matchedPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes matchedPop {
+    0%   { transform: scale(1); }
+    45%  { transform: scale(1.14) rotate(-3deg); }
+    100% { transform: scale(1); }
+  }
+  .particle {
+    position: absolute;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation-name: burst;
+    animation-timing-function: ease-out;
+    animation-fill-mode: forwards;
+  }
+  @keyframes burst {
+    0%   { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(var(--rot, 0deg)); opacity: 0; }
+  }
+  #celebrate {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22vw;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 1500;
+  }
+  #celebrate.show { animation: celebrate 1.1s ease-out forwards; }
+  @keyframes celebrate {
+    0%   { transform: scale(0.3) rotate(-8deg); opacity: 0; }
+    30%  { transform: scale(1.2) rotate(4deg); opacity: 1; }
+    60%  { transform: scale(1) rotate(-2deg); opacity: 1; }
+    100% { transform: scale(1.4) rotate(0deg); opacity: 0; }
+  }
+  #back-btn {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    text-decoration: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    z-index: 2000;
+    touch-action: manipulation;
+    transition: transform 0.15s ease;
+  }
+  #back-btn:active { transform: scale(0.9); }
+</style>
+</head>
+<body>
+<a id="back-btn" href="index-4plus.html" aria-label="もくじにもどる">⬅️</a>
+<div id="app">
+  <div id="stars"></div>
+  <div id="board"></div>
+</div>
+<div id="celebrate">🎉</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var board = document.getElementById("board");
+  var stars = document.getElementById("stars");
+  var celebrate = document.getElementById("celebrate");
+
+  var ITEMS = [
+    "🐶", "🐱", "🐰", "🐻", "🐼", "🦁", "🐸", "🐷",
+    "🍎", "🍓", "🍌", "🍇", "🚗", "🚀", "⭐️", "🌈", "🎈", "🧸"
+  ];
+
+  // 4歳向けの段階: 3ペア→4ペア→6ペア。以後は6ペアで絵柄を変えて続ける
+  var LEVELS = [3, 4, 6];
+  var levelIndex = 0;
+
+  var firstCard = null;
+  var lock = false;
+  var matchedPairs = 0;
+  var totalPairs = 0;
+
+  var audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch (e) { /* オーディオが使えない環境は無視 */ }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+  function withAudio(playFn) {
+    ensureAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === "running") {
+      playFn();
+    } else {
+      audioCtx.resume().then(playFn);
+    }
+  }
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+  function shuffle(array) {
+    var a = array.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function tone(freq, start, dur, type, vol) {
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.28, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  // めくる音・そろった音・まちがえた音(責めない短い音)・クリアのファンファーレ
+  function playFlip() {
+    withAudio(function () { tone(520 + rand(-60, 60), audioCtx.currentTime, 0.12, "triangle", 0.2); });
+  }
+  function playMatch() {
+    withAudio(function () {
+      var t0 = audioCtx.currentTime;
+      tone(784, t0, 0.2, "sine", 0.3);
+      tone(1175, t0 + 0.07, 0.24, "sine", 0.28);
+    });
+  }
+  function playMiss() {
+    withAudio(function () { tone(300, audioCtx.currentTime, 0.13, "sine", 0.12); });
+  }
+  function playClear() {
+    withAudio(function () {
+      var t0 = audioCtx.currentTime;
+      [523, 659, 784, 1047].forEach(function (freq, i) {
+        tone(freq, t0 + i * 0.09, 0.3, "sine", 0.3);
+      });
+    });
+  }
+
+  var PARTICLE_GLYPHS = ["✨", "⭐️", "💫", "🌟", "🎊"];
+  function burstParticles(x, y) {
+    for (var i = 0; i < 8; i++) {
+      var p = document.createElement("div");
+      p.className = "particle";
+      p.textContent = PARTICLE_GLYPHS[Math.floor(Math.random() * PARTICLE_GLYPHS.length)];
+      var size = rand(16, 32);
+      p.style.fontSize = size + "px";
+      p.style.left = (x - size / 2) + "px";
+      p.style.top = (y - size / 2) + "px";
+      var angle = rand(0, Math.PI * 2);
+      var dist = rand(40, 120);
+      p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+      p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
+      p.style.setProperty("--rot", rand(-40, 40) + "deg");
+      p.style.animationDuration = "650ms";
+      document.body.appendChild(p);
+      (function (node) { setTimeout(function () { node.remove(); }, 700); })(p);
+    }
+  }
+
+  function showCelebration() {
+    celebrate.classList.remove("show");
+    void celebrate.offsetWidth;
+    celebrate.classList.add("show");
+  }
+
+  function renderStars() {
+    var s = "";
+    for (var i = 0; i < totalPairs; i++) {
+      s += i < matchedPairs ? "⭐️" : "☆";
+    }
+    stars.textContent = s;
+  }
+
+  function startRound() {
+    totalPairs = LEVELS[levelIndex];
+    matchedPairs = 0;
+    firstCard = null;
+    lock = false;
+    renderStars();
+
+    var chosen = shuffle(ITEMS).slice(0, totalPairs);
+    var deck = shuffle(chosen.concat(chosen));
+
+    board.innerHTML = "";
+    board.style.gridTemplateColumns = totalPairs <= 3 ? "repeat(3, 1fr)" : "repeat(4, 1fr)";
+
+    deck.forEach(function (emoji) {
+      var card = document.createElement("button");
+      card.type = "button";
+      card.className = "card";
+      card.textContent = "⭐️";
+      card.dataset.emoji = emoji;
+      card.addEventListener("click", function () { onCardTap(card); });
+      board.appendChild(card);
+    });
+  }
+
+  function onCardTap(card) {
+    if (lock || card.classList.contains("open") || card.classList.contains("matched")) return;
+    playFlip();
+    card.classList.add("open");
+    card.textContent = card.dataset.emoji;
+
+    if (!firstCard) {
+      firstCard = card;
+      return;
+    }
+
+    if (firstCard.dataset.emoji === card.dataset.emoji) {
+      var a = firstCard;
+      firstCard = null;
+      a.classList.add("matched");
+      card.classList.add("matched");
+      matchedPairs++;
+      renderStars();
+      playMatch();
+      var r = card.getBoundingClientRect();
+      burstParticles(r.left + r.width / 2, r.top + r.height / 2);
+      if (matchedPairs >= totalPairs) {
+        playClear();
+        showCelebration();
+        if (levelIndex < LEVELS.length - 1) levelIndex++;
+        setTimeout(startRound, 1500);
+      }
+    } else {
+      lock = true;
+      var first = firstCard;
+      var second = card;
+      firstCard = null;
+      playMiss();
+      setTimeout(function () {
+        first.classList.remove("open");
+        first.textContent = "⭐️";
+        second.classList.remove("open");
+        second.textContent = "⭐️";
+        lock = false;
+      }, 950);
+    }
+  }
+
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  startRound();
+})();
+</script>
+</body>
+</html>

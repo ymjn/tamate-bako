@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>かずあて</title>
+<style>
+  :root { color-scheme: light; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: linear-gradient(135deg, #ffd6e8, #cdeaff, #fff3bf, #d9f7d9);
+    background-size: 400% 400%;
+    animation: bgshift 24s ease-in-out infinite;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Yu Gothic", system-ui, sans-serif;
+  }
+  @keyframes bgshift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 8vh 5vw 4vh;
+  }
+  /* 数えるものは整列させて、1つずつ数えられるようにする */
+  #stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: center;
+    gap: 10px;
+    max-width: 560px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  .item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: clamp(62px, 19vw, 104px);
+    height: clamp(62px, 19vw, 104px);
+    border: none;
+    border-radius: 24px;
+    background: rgba(255, 255, 255, 0.65);
+    box-shadow: 0 6px 14px rgba(0,0,0,0.10);
+    font-size: clamp(38px, 11vw, 64px);
+    line-height: 1;
+    cursor: pointer;
+    touch-action: none;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .item:active { transform: scale(0.92); }
+  /* 数え終わったものには丸印がつく。タップで付け外しできる */
+  .item.counted {
+    background: rgba(255, 241, 170, 0.9);
+  }
+  .item.counted::after {
+    content: "●";
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    font-size: 16px;
+    color: #f0a030;
+  }
+  #choices {
+    flex: none;
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    padding-top: 3vh;
+  }
+  .choice {
+    width: clamp(72px, 22vw, 108px);
+    height: clamp(72px, 22vw, 108px);
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
+    box-shadow: 0 8px 18px rgba(0,0,0,0.15);
+    font-size: clamp(38px, 11vw, 60px);
+    font-weight: 700;
+    color: #5a4a6a;
+    cursor: pointer;
+    touch-action: none;
+    transition: transform 0.15s ease;
+  }
+  .choice:active { transform: scale(0.9); }
+  .choice.wrong { animation: wobble 0.4s ease-in-out; }
+  @keyframes wobble {
+    0%, 100% { transform: translateX(0) rotate(0deg); }
+    20% { transform: translateX(-8px) rotate(-6deg); }
+    40% { transform: translateX(7px) rotate(6deg); }
+    60% { transform: translateX(-6px) rotate(-5deg); }
+    80% { transform: translateX(5px) rotate(4deg); }
+  }
+  .particle {
+    position: absolute;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation-name: burst;
+    animation-timing-function: ease-out;
+    animation-fill-mode: forwards;
+  }
+  @keyframes burst {
+    0%   { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(var(--rot, 0deg)); opacity: 0; }
+  }
+  #celebrate {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22vw;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 1500;
+  }
+  #celebrate.show { animation: celebrate 1.1s ease-out forwards; }
+  @keyframes celebrate {
+    0%   { transform: scale(0.3) rotate(-8deg); opacity: 0; }
+    30%  { transform: scale(1.2) rotate(4deg); opacity: 1; }
+    60%  { transform: scale(1) rotate(-2deg); opacity: 1; }
+    100% { transform: scale(1.4) rotate(0deg); opacity: 0; }
+  }
+  #back-btn {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    text-decoration: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    z-index: 2000;
+    touch-action: manipulation;
+    transition: transform 0.15s ease;
+  }
+  #back-btn:active { transform: scale(0.9); }
+</style>
+</head>
+<body>
+<a id="back-btn" href="index-4plus.html" aria-label="もくじにもどる">⬅️</a>
+<div id="app">
+  <div id="stage"></div>
+  <div id="choices"></div>
+</div>
+<div id="celebrate">🎉</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var stage = document.getElementById("stage");
+  var choices = document.getElementById("choices");
+  var celebrate = document.getElementById("celebrate");
+
+  var ITEMS = [
+    "🍎", "🍓", "🍊", "🍌", "⭐️", "🌸", "🐶", "🐱",
+    "🐰", "🚗", "🎈", "🍩", "🦋", "🐠", "🍇", "🌙"
+  ];
+
+  // 数える上限が少しずつ増える: 5まで→8まで→10まで
+  var LEVELS = [5, 8, 10];
+  var levelIndex = 0;
+  var correctStreak = 0;
+  var answer = 0;
+  var lock = false;
+
+  var audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch (e) { /* オーディオが使えない環境は無視 */ }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+  function withAudio(playFn) {
+    ensureAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === "running") {
+      playFn();
+    } else {
+      audioCtx.resume().then(playFn);
+    }
+  }
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+  function shuffle(array) {
+    var a = array.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = a[i]; a[i] = a[j]; a[j] = tmp;
+    }
+    return a;
+  }
+
+  function tone(freq, start, dur, type, vol) {
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.28, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  // 数えるタップは、数えた数だけ少しずつ高い音にする(声に出して数える代わり)
+  function playCount(countedNum) {
+    withAudio(function () {
+      tone(440 + countedNum * 45, audioCtx.currentTime, 0.14, "triangle", 0.24);
+    });
+  }
+  function playSuccess() {
+    withAudio(function () {
+      var t0 = audioCtx.currentTime;
+      [523, 659, 784, 1047].forEach(function (freq, i) {
+        tone(freq, t0 + i * 0.09, 0.3, "sine", 0.3);
+      });
+    });
+  }
+  function playMiss() {
+    withAudio(function () { tone(300, audioCtx.currentTime, 0.13, "sine", 0.12); });
+  }
+
+  var PARTICLE_GLYPHS = ["✨", "⭐️", "💫", "🌟", "🎊"];
+  function burstParticles(x, y) {
+    for (var i = 0; i < 10; i++) {
+      var p = document.createElement("div");
+      p.className = "particle";
+      p.textContent = PARTICLE_GLYPHS[Math.floor(Math.random() * PARTICLE_GLYPHS.length)];
+      var size = rand(16, 32);
+      p.style.fontSize = size + "px";
+      p.style.left = (x - size / 2) + "px";
+      p.style.top = (y - size / 2) + "px";
+      var angle = rand(0, Math.PI * 2);
+      var dist = rand(50, 140);
+      p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+      p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
+      p.style.setProperty("--rot", rand(-40, 40) + "deg");
+      p.style.animationDuration = "650ms";
+      document.body.appendChild(p);
+      (function (node) { setTimeout(function () { node.remove(); }, 700); })(p);
+    }
+  }
+
+  function showCelebration() {
+    celebrate.classList.remove("show");
+    void celebrate.offsetWidth;
+    celebrate.classList.add("show");
+  }
+
+  function startRound() {
+    lock = false;
+    var max = LEVELS[levelIndex];
+    answer = 1 + Math.floor(Math.random() * max);
+    var emoji = ITEMS[Math.floor(Math.random() * ITEMS.length)];
+
+    stage.innerHTML = "";
+    for (var i = 0; i < answer; i++) {
+      var item = document.createElement("button");
+      item.type = "button";
+      item.className = "item";
+      item.textContent = emoji;
+      item.addEventListener("click", function () {
+        this.classList.toggle("counted");
+        var counted = stage.querySelectorAll(".item.counted").length;
+        playCount(counted);
+      });
+      stage.appendChild(item);
+    }
+
+    // 選択肢は正解と、その前後の数の3つ。順番はランダム
+    var options = [answer];
+    if (answer > 1) options.push(answer - 1);
+    if (answer < 10) options.push(answer + 1);
+    if (options.length < 3) options.push(answer + 2 <= 10 ? answer + 2 : answer - 2);
+    options = shuffle(options);
+
+    choices.innerHTML = "";
+    options.forEach(function (n) {
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "choice";
+      btn.textContent = String(n);
+      btn.addEventListener("click", function () { onChoice(btn, n); });
+      choices.appendChild(btn);
+    });
+  }
+
+  function onChoice(btn, n) {
+    if (lock) return;
+    if (n === answer) {
+      lock = true;
+      playSuccess();
+      showCelebration();
+      var r = btn.getBoundingClientRect();
+      burstParticles(r.left + r.width / 2, r.top + r.height / 2);
+      correctStreak++;
+      if (correctStreak >= 4 && levelIndex < LEVELS.length - 1) {
+        levelIndex++;
+        correctStreak = 0;
+      }
+      setTimeout(startRound, 1300);
+    } else {
+      btn.classList.remove("wrong");
+      void btn.offsetWidth;
+      btn.classList.add("wrong");
+      playMiss();
+    }
+  }
+
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  startRound();
+})();
+</script>
+</body>
+</html>
