@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>さかなつり</title>
+<style>
+  :root { color-scheme: light; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: linear-gradient(135deg, #ffd6e8, #cdeaff, #fff3bf, #d9f7d9);
+    background-size: 400% 400%;
+    animation: bgshift 24s ease-in-out infinite;
+    font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Yu Gothic", system-ui, sans-serif;
+  }
+  @keyframes bgshift {
+    0%   { background-position: 0% 50%; }
+    50%  { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
+  #app {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 8vh 4vw 3vh;
+  }
+  #header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4vw;
+    margin-bottom: 2vh;
+  }
+  #rod {
+    font-size: clamp(40px, 11vw, 64px);
+    line-height: 1;
+    animation: sway 2.4s ease-in-out infinite;
+  }
+  @keyframes sway {
+    0%, 100% { transform: rotate(-6deg); }
+    50%      { transform: rotate(6deg); }
+  }
+  /* つりたい お題のカード */
+  #target-card {
+    background: rgba(255, 255, 255, 0.9);
+    border-radius: 28px;
+    box-shadow: 0 8px 18px rgba(0,0,0,0.14);
+    padding: 1.4vh 6vw;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #target {
+    font-size: clamp(52px, 15vw, 88px);
+    line-height: 1;
+  }
+  #target.settle { animation: settle 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+  @keyframes settle {
+    0%   { transform: scale(0.6); opacity: 0.4; }
+    60%  { transform: scale(1.12); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+  /* つったものが入るバケツ。5つたまるとお祝い */
+  #bucket {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 1.4em;
+    font-size: clamp(26px, 7.5vw, 42px);
+    line-height: 1;
+    margin-top: 2vh;
+  }
+  /* 池はこのゲームの主役なので、専用の水色グラデーションにする(clock-time-game と同じ例外扱い) */
+  #pond {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    border-radius: 32px;
+    background: linear-gradient(180deg, #7ec8f2 0%, #4aa3df 55%, #2f7fc4 100%);
+    box-shadow: inset 0 10px 24px rgba(255,255,255,0.35), inset 0 -14px 28px rgba(0,40,90,0.25), 0 10px 22px rgba(0,0,0,0.15);
+    overflow: hidden;
+    touch-action: none;
+  }
+  .weed {
+    position: absolute;
+    bottom: 4px;
+    font-size: clamp(30px, 8vw, 48px);
+    line-height: 1;
+    opacity: 0.85;
+    pointer-events: none;
+    animation: weedSway 3.4s ease-in-out infinite;
+  }
+  @keyframes weedSway {
+    0%, 100% { transform: rotate(-4deg); }
+    50%      { transform: rotate(4deg); }
+  }
+  .bubble {
+    position: absolute;
+    bottom: -24px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    pointer-events: none;
+    animation: rise linear infinite;
+  }
+  @keyframes rise {
+    0%   { transform: translateY(0); opacity: 0; }
+    12%  { opacity: 1; }
+    100% { transform: translateY(-62vh); opacity: 0; }
+  }
+  .fish {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: clamp(76px, 21vw, 116px);
+    height: clamp(76px, 21vw, 116px);
+    border: none;
+    background: transparent;
+    padding: 0;
+    cursor: pointer;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    z-index: 3;
+  }
+  .fish-inner {
+    display: block;
+    font-size: clamp(50px, 14vw, 78px);
+    line-height: 1;
+    filter: drop-shadow(0 6px 8px rgba(0,30,70,0.3));
+    animation: bob 1.8s ease-in-out infinite;
+  }
+  .fish.big .fish-inner { font-size: clamp(70px, 19vw, 108px); }
+  /* 魚絵文字は左向きが既定。右へ泳ぐときは反転する */
+  .fish.face-right .fish-inner { transform: scaleX(-1); animation: bobFlip 1.8s ease-in-out infinite; }
+  @keyframes bob {
+    0%, 100% { margin-top: 0; }
+    50%      { margin-top: -8px; }
+  }
+  @keyframes bobFlip {
+    0%, 100% { margin-top: 0; }
+    50%      { margin-top: -8px; }
+  }
+  .fish.dodge .fish-inner { animation: dodgeShake 0.4s ease-in-out; }
+  @keyframes dodgeShake {
+    0%, 100% { transform: translateX(0) rotate(0deg); }
+    25% { transform: translateX(-10px) rotate(-10deg); }
+    75% { transform: translateX(10px) rotate(10deg); }
+  }
+  /* つれた魚は水しぶきと一緒に上へ抜けていく */
+  .fish.caught {
+    pointer-events: none;
+    transition: transform 0.55s ease-in, opacity 0.55s ease-in;
+    transform: translateY(-46px) scale(1.25) rotate(-14deg);
+    opacity: 0;
+    z-index: 5;
+  }
+  .particle {
+    position: absolute;
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation-name: burst;
+    animation-timing-function: ease-out;
+    animation-fill-mode: forwards;
+    z-index: 6;
+  }
+  @keyframes burst {
+    0%   { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+    100% { transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(var(--rot, 0deg)); opacity: 0; }
+  }
+  #celebrate {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 22vw;
+    pointer-events: none;
+    opacity: 0;
+    z-index: 1500;
+  }
+  #celebrate.show { animation: celebrate 1.1s ease-out forwards; }
+  @keyframes celebrate {
+    0%   { transform: scale(0.3) rotate(-8deg); opacity: 0; }
+    30%  { transform: scale(1.2) rotate(4deg); opacity: 1; }
+    60%  { transform: scale(1) rotate(-2deg); opacity: 1; }
+    100% { transform: scale(1.4) rotate(0deg); opacity: 0; }
+  }
+  #back-btn {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: max(12px, env(safe-area-inset-left));
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 24px;
+    text-decoration: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.15);
+    z-index: 2000;
+    touch-action: manipulation;
+    transition: transform 0.15s ease;
+  }
+  #back-btn:active { transform: scale(0.9); }
+</style>
+</head>
+<body>
+<a id="back-btn" href="index-4plus.html" aria-label="もくじにもどる">⬅️</a>
+<div id="app">
+  <div id="header">
+    <div id="rod">🎣</div>
+    <div id="target-card"><div id="target">🐠</div></div>
+  </div>
+  <div id="pond"></div>
+  <div id="bucket">🪣</div>
+</div>
+<div id="celebrate">🎉</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var pond = document.getElementById("pond");
+  var targetEl = document.getElementById("target");
+  var bucketEl = document.getElementById("bucket");
+  var celebrate = document.getElementById("celebrate");
+
+  // レベルごとの「つれるもの」と数と速さ。慣れるほど種類と速さが増える
+  var LEVELS = [
+    { kinds: ["🐟", "🐠", "🐙", "🦀"], count: 4, speed: 24 },
+    { kinds: ["🐟", "🐠", "🐙", "🦀", "🐡", "🦐"], count: 5, speed: 32 },
+    { kinds: ["🐟", "🐠", "🐙", "🦀", "🐡", "🦐", "🦈", "🐳"], count: 6, speed: 40 }
+  ];
+  var BIG_KINDS = ["🦈", "🐳"];
+  var BUCKET_GOAL = 5;
+
+  var levelIndex = 0;
+  var fishes = [];
+  var targetKind = null;
+  var bucket = [];
+  var rafId = null;
+  var lastTime = 0;
+
+  var audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) {
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      } catch (e) { /* オーディオが使えない環境は無視 */ }
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+  function withAudio(playFn) {
+    ensureAudio();
+    if (!audioCtx) return;
+    if (audioCtx.state === "running") {
+      playFn();
+    } else {
+      audioCtx.resume().then(playFn);
+    }
+  }
+
+  function rand(min, max) { return Math.random() * (max - min) + min; }
+  function pick(array) { return array[Math.floor(Math.random() * array.length)]; }
+
+  function tone(freq, start, dur, type, vol, slideTo) {
+    var osc = audioCtx.createOscillator();
+    var gain = audioCtx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, start);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, start + dur);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(vol || 0.28, start + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(start);
+    osc.stop(start + dur + 0.02);
+  }
+
+  // つれた音: 水しぶき(下がる音)+上昇アルペジオ
+  function playCatch() {
+    withAudio(function () {
+      var t0 = audioCtx.currentTime;
+      tone(700, t0, 0.16, "sine", 0.2, 220);
+      [523, 659, 784].forEach(function (freq, i) {
+        tone(freq, t0 + 0.1 + i * 0.07, 0.2, "triangle", 0.26);
+      });
+    });
+  }
+  function playBucketFull() {
+    withAudio(function () {
+      var t0 = audioCtx.currentTime;
+      [523, 659, 784, 1047].forEach(function (freq, i) {
+        tone(freq, t0 + i * 0.09, 0.3, "sine", 0.3);
+      });
+    });
+  }
+  // ちがう魚は責めずに短い音だけ
+  function playMiss() {
+    withAudio(function () { tone(320, audioCtx.currentTime, 0.12, "sine", 0.11, 260); });
+  }
+
+  var SPLASH_GLYPHS = ["💦", "💧", "✨", "⭐️"];
+  function burstParticles(x, y) {
+    for (var i = 0; i < 9; i++) {
+      var p = document.createElement("div");
+      p.className = "particle";
+      p.textContent = SPLASH_GLYPHS[Math.floor(Math.random() * SPLASH_GLYPHS.length)];
+      var size = rand(16, 32);
+      p.style.fontSize = size + "px";
+      p.style.left = (x - size / 2) + "px";
+      p.style.top = (y - size / 2) + "px";
+      var angle = rand(-Math.PI * 0.9, -Math.PI * 0.1);
+      var dist = rand(45, 120);
+      p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+      p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
+      p.style.setProperty("--rot", rand(-40, 40) + "deg");
+      p.style.animationDuration = "620ms";
+      pond.appendChild(p);
+      (function (node) { setTimeout(function () { node.remove(); }, 680); })(p);
+    }
+  }
+
+  function showCelebration() {
+    celebrate.classList.remove("show");
+    void celebrate.offsetWidth;
+    celebrate.classList.add("show");
+  }
+
+  function renderBucket() {
+    bucketEl.textContent = "🪣" + (bucket.length ? " " + bucket.join("") : "");
+  }
+
+  // 池の飾り: 海藻と泡
+  ["6%", "30%", "58%", "84%"].forEach(function (left) {
+    var w = document.createElement("div");
+    w.className = "weed";
+    w.textContent = Math.random() < 0.5 ? "🌿" : "🪸";
+    w.style.left = left;
+    w.style.animationDelay = rand(0, 2) + "s";
+    pond.appendChild(w);
+  });
+  for (var b = 0; b < 7; b++) {
+    var bubble = document.createElement("div");
+    bubble.className = "bubble";
+    var bs = rand(6, 16);
+    bubble.style.width = bs + "px";
+    bubble.style.height = bs + "px";
+    bubble.style.left = rand(3, 95) + "%";
+    bubble.style.animationDuration = rand(5, 10) + "s";
+    bubble.style.animationDelay = rand(0, 8) + "s";
+    pond.appendChild(bubble);
+  }
+
+  function level() { return LEVELS[levelIndex]; }
+
+  function spawnFish(kind) {
+    var lv = level();
+    var el = document.createElement("button");
+    el.type = "button";
+    el.className = "fish";
+    var inner = document.createElement("span");
+    inner.className = "fish-inner";
+    inner.textContent = kind;
+    el.appendChild(inner);
+    if (BIG_KINDS.indexOf(kind) >= 0) el.classList.add("big");
+
+    var fish = {
+      el: el,
+      inner: inner,
+      kind: kind,
+      x: rand(0, Math.max(60, pond.clientWidth - 110)),
+      y: rand(4, 78),
+      dir: Math.random() < 0.5 ? 1 : -1,
+      speed: lv.speed * rand(0.75, 1.25),
+      boostUntil: 0,
+      caught: false
+    };
+    el.style.top = fish.y + "%";
+    el.addEventListener("click", function () { onFishTap(fish); });
+    pond.appendChild(el);
+    fishes.push(fish);
+    applyFishTransform(fish);
+    return fish;
+  }
+
+  function applyFishTransform(fish) {
+    fish.el.style.left = fish.x + "px";
+    fish.el.classList.toggle("face-right", fish.dir > 0);
+  }
+
+  function removeFish(fish) {
+    fish.el.remove();
+    fishes = fishes.filter(function (f) { return f !== fish; });
+  }
+
+  // お題は必ず池にいる種類から選ぶ。いなければ次の補充で出す
+  function chooseTarget() {
+    var present = fishes.filter(function (f) { return !f.caught; });
+    if (present.length) targetKind = pick(present).kind;
+    targetEl.textContent = targetKind;
+    targetEl.classList.remove("settle");
+    void targetEl.offsetWidth;
+    targetEl.classList.add("settle");
+  }
+
+  function ensureTargetPresent() {
+    var present = fishes.some(function (f) { return !f.caught && f.kind === targetKind; });
+    if (!present) {
+      var candidates = fishes.filter(function (f) { return !f.caught; });
+      if (candidates.length) {
+        var f = pick(candidates);
+        f.kind = targetKind;
+        f.inner.textContent = targetKind;
+        f.el.classList.toggle("big", BIG_KINDS.indexOf(targetKind) >= 0);
+      }
+    }
+  }
+
+  function onFishTap(fish) {
+    if (fish.caught) return;
+    if (fish.kind === targetKind) {
+      fish.caught = true;
+      fish.el.classList.add("caught");
+      playCatch();
+      var r = fish.el.getBoundingClientRect();
+      var pr = pond.getBoundingClientRect();
+      burstParticles(r.left - pr.left + r.width / 2, r.top - pr.top + r.height / 3);
+      bucket.push(fish.kind);
+      renderBucket();
+      setTimeout(function () {
+        removeFish(fish);
+        spawnFish(pick(level().kinds));
+        if (bucket.length >= BUCKET_GOAL) {
+          bucket = [];
+          renderBucket();
+          playBucketFull();
+          showCelebration();
+          if (levelIndex < LEVELS.length - 1) {
+            levelIndex++;
+            rebuildSchool();
+          }
+        }
+        chooseTarget();
+        ensureTargetPresent();
+      }, 580);
+    } else {
+      // ちがう魚は少しだけ速くなって逃げる。罰にはしない
+      playMiss();
+      fish.el.classList.remove("dodge");
+      void fish.el.offsetWidth;
+      fish.el.classList.add("dodge");
+      fish.boostUntil = performance.now() + 900;
+    }
+  }
+
+  function rebuildSchool() {
+    fishes.slice().forEach(removeFish);
+    for (var i = 0; i < level().count; i++) {
+      spawnFish(pick(level().kinds));
+    }
+    chooseTarget();
+  }
+
+  function step(now) {
+    if (!lastTime) lastTime = now;
+    var dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    var width = pond.clientWidth;
+    fishes.forEach(function (fish) {
+      if (fish.caught) return;
+      var speed = fish.speed * (now < fish.boostUntil ? 2.6 : 1);
+      fish.x += speed * fish.dir * dt;
+      var w = fish.el.offsetWidth || 90;
+      if (fish.x > width + 10) { fish.x = -w - 5; }
+      if (fish.x < -w - 10) { fish.x = width + 5; }
+      applyFishTransform(fish);
+    });
+    rafId = requestAnimationFrame(step);
+  }
+
+  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  document.addEventListener("dblclick", function (e) { e.preventDefault(); });
+
+  for (var i = 0; i < level().count; i++) {
+    spawnFish(pick(level().kinds));
+  }
+  chooseTarget();
+  renderBucket();
+  rafId = requestAnimationFrame(step);
+})();
+</script>
+</body>
+</html>
