@@ -60,7 +60,8 @@
     aspect-ratio: 1;
     border: none;
     border-radius: 24px;
-    background: rgba(255, 255, 255, 0.85);
+    /* 伏せた状態は色付きの裏面。表(白)・そろった(金)と一目で区別できるようにする */
+    background: linear-gradient(145deg, #b8a9e8, #8ec9e8);
     box-shadow: 0 8px 18px rgba(0,0,0,0.14);
     font-size: clamp(40px, 13vw, 76px);
     line-height: 1;
@@ -161,6 +162,9 @@
   ];
 
   // 4歳向けの段階: 3ペア→4ペア→6ペア。以後は6ペアで絵柄を変えて続ける
+  // 裏面の絵柄。表の絵柄(星を含む)と紛れないよう、絵柄にない「？」にする
+  var CARD_BACK = "❓";
+
   var LEVELS = [3, 4, 6];
   var levelIndex = 0;
 
@@ -288,7 +292,7 @@
       var card = document.createElement("button");
       card.type = "button";
       card.className = "card";
-      card.textContent = "⭐️";
+      card.textContent = CARD_BACK;
       card.dataset.emoji = emoji;
       card.addEventListener("pointerdown", function (ev) { ev.preventDefault(); onCardTap(card); }, { passive: false });
       board.appendChild(card);
@@ -330,9 +334,9 @@
       playMiss();
       setTimeout(function () {
         first.classList.remove("open");
-        first.textContent = "⭐️";
+        first.textContent = CARD_BACK;
         second.classList.remove("open");
-        second.textContent = "⭐️";
+        second.textContent = CARD_BACK;
         lock = false;
       }, 950);
     }
