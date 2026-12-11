@@ -344,6 +344,8 @@
     max-width: 520px;
     max-height: 82vh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
     box-sizing: border-box;
   }
   #zukan-head {
@@ -467,17 +469,27 @@
   var zukanGrid = document.getElementById("zukan-grid");
 
   // つれるもの一覧。taps=リールに必要なタップ数、size=大きさ(cm)の範囲、weight=出やすさ
+  // 出現に特別な条件はなく、池に新しい生き物が入るたびにweightの比で抽選される。
+  // くじらは一番のレア枠(weight 2.5/合計148 ≒ 1.7%)。
   var SPECIES = [
-    { emoji: "🐟", name: "さかな", taps: 6, size: [10, 25], weight: 30 },
-    { emoji: "🐠", name: "ねったいぎょ", taps: 7, size: [8, 18], weight: 22 },
+    { emoji: "🐟", name: "さかな", taps: 6, size: [10, 25], weight: 24 },
+    { emoji: "🐠", name: "ねったいぎょ", taps: 7, size: [8, 18], weight: 18 },
     { emoji: "🦐", name: "えび", taps: 5, size: [5, 10], weight: 13 },
     { emoji: "🐡", name: "ふぐ", taps: 8, size: [12, 22], weight: 13 },
     { emoji: "🦀", name: "かに", taps: 7, size: [8, 15], weight: 10 },
+    { emoji: "🐸", name: "かえる", taps: 5, size: [5, 10], weight: 10 },
+    { emoji: "🐚", name: "かいがら", taps: 5, size: [5, 12], weight: 8 },
+    { emoji: "🦆", name: "あひる", taps: 6, size: [40, 60], weight: 8 },
     { emoji: "🦑", name: "いか", taps: 9, size: [15, 30], weight: 8 },
+    { emoji: "🐧", name: "ぺんぎん", taps: 8, size: [40, 70], weight: 6 },
     { emoji: "🐙", name: "たこ", taps: 10, size: [20, 40], weight: 6 },
+    { emoji: "🦦", name: "らっこ", taps: 9, size: [60, 90], weight: 5 },
+    { emoji: "🦭", name: "あざらし", taps: 10, size: [100, 170], weight: 4 },
+    { emoji: "🐬", name: "いるか", taps: 11, size: [180, 260], weight: 4, big: true },
     { emoji: "🐢", name: "かめ", taps: 12, size: [25, 45], weight: 3 },
     { emoji: "🦈", name: "さめ", taps: 14, size: [80, 150], weight: 3, big: true },
-    { emoji: "🐳", name: "くじら", taps: 18, size: [300, 500], weight: 1.5, big: true }
+    { emoji: "🐊", name: "わに", taps: 13, size: [200, 350], weight: 2.5, big: true },
+    { emoji: "🐳", name: "くじら", taps: 18, size: [300, 500], weight: 2.5, big: true }
   ];
   var FISH_COUNT = 6;
   var BITE_WINDOW_MS = 1800;
@@ -960,7 +972,11 @@
   }
 
   document.addEventListener("pointerdown", ensureAudio, { once: true });
-  document.addEventListener("touchmove", function (e) { e.preventDefault(); }, { passive: false });
+  document.addEventListener("touchmove", function (e) {
+    // 図鑑パネルの中だけはスクロールを許可する
+    if (e.target.closest && e.target.closest("#zukan-panel")) return;
+    e.preventDefault();
+  }, { passive: false });
   document.addEventListener("contextmenu", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });
 
