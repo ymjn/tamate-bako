@@ -40,9 +40,30 @@
     transition: transform 0.15s ease;
   }
   .toolbar button:active { transform: scale(0.9); }
+  .toolbar button:disabled { opacity: 0.35; }
+  .count-ctl {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .count-ctl button {
+    width: 44px;
+    height: 44px;
+    font-size: 22px;
+    font-weight: 700;
+  }
+  #count-label {
+    min-width: 3.2em;
+    text-align: center;
+    font-size: 18px;
+    font-weight: 700;
+    color: #444;
+  }
   .sheet-wrap {
     display: flex;
-    justify-content: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
     padding: 20px 10px 40px;
   }
   .sheet {
@@ -111,19 +132,29 @@
   @media print {
     body { background: #fff; }
     .toolbar { display: none; }
-    .sheet-wrap { padding: 0; }
-    .sheet { box-shadow: none; }
+    .sheet-wrap { padding: 0; gap: 0; }
+    .sheet {
+      box-shadow: none;
+      /* 印刷可能高さ(277mm)ちょうどだと端数で白紙が混ざることがあるため少し縮める */
+      height: 276mm;
+      break-inside: avoid;
+      break-after: page;
+    }
+    .sheet:last-child { break-after: auto; }
   }
 </style>
 </head>
 <body>
 <div class="toolbar">
   <button id="regen-btn" aria-label="カードを作り直す">🔄</button>
+  <div class="count-ctl">
+    <button id="minus-btn" aria-label="印刷する枚数を減らす">−</button>
+    <span id="count-label">1まい</span>
+    <button id="plus-btn" aria-label="印刷する枚数を増やす">＋</button>
+  </div>
   <button id="print-btn" aria-label="印刷する">🖨️</button>
 </div>
-<div class="sheet-wrap">
-  <div class="sheet" id="sheet"></div>
-</div>
+<div class="sheet-wrap" id="sheet-wrap"></div>
 
 <script>
 (function () {
@@ -131,11 +162,19 @@
 
   // bingo-mix-game.html と同じ絵柄プール(動物12種+食べ物12種=24種、呼び上げと一致させる)。
   var ITEMS = ["🐀", "🐄", "🐅", "🐌", "🐍", "🐘", "🐞", "🐢", "🐳", "🦈", "🦒", "🦓", "🍎", "🍌", "🍓", "🍇", "🍉", "🍍", "🥕", "🌽", "🍙", "🍞", "🍦", "🍩"];
-  var CARD_COUNT = 4;
+  var CARD_COUNT = 4; // 1枚あたりのカード数
+  var MAX_SHEETS = 10; // 一度に印刷できる枚数の上限
 
-  var sheet = document.getElementById("sheet");
+  var sheetWrap = document.getElementById("sheet-wrap");
   var regenBtn = document.getElementById("regen-btn");
   var printBtn = document.getElementById("print-btn");
+  var minusBtn = document.getElementById("minus-btn");
+  var plusBtn = document.getElementById("plus-btn");
+  var countLabel = document.getElementById("count-label");
+
+  var sheetCount = 1;
+  // 枚ごとのカード絵柄。枚数を増減しても既存の紙は作り直さない(増えた分だけ新規生成)。
+  var sheetsData = [];
 
   function shuffle(array) {
     var a = array.slice();
@@ -146,8 +185,7 @@
     return a;
   }
 
-  function buildCard() {
-    var picks = shuffle(ITEMS).slice(0, 9);
+  function buildCard(picks) {
     var card = document.createElement("div");
     card.className = "card";
 
@@ -174,14 +212,42 @@
     return card;
   }
 
-  function render() {
-    sheet.innerHTML = "";
+  function makeSheetData() {
+    var cards = [];
     for (var i = 0; i < CARD_COUNT; i++) {
-      sheet.appendChild(buildCard());
+      cards.push(shuffle(ITEMS).slice(0, 9));
     }
+    return cards;
   }
 
-  regenBtn.addEventListener("click", render);
+  function render() {
+    while (sheetsData.length < sheetCount) sheetsData.push(makeSheetData());
+    sheetsData.length = sheetCount;
+    countLabel.textContent = sheetCount + "まい";
+    minusBtn.disabled = sheetCount <= 1;
+    plusBtn.disabled = sheetCount >= MAX_SHEETS;
+
+    sheetWrap.innerHTML = "";
+    sheetsData.forEach(function (cards) {
+      var sheet = document.createElement("div");
+      sheet.className = "sheet";
+      cards.forEach(function (picks) {
+        sheet.appendChild(buildCard(picks));
+      });
+      sheetWrap.appendChild(sheet);
+    });
+  }
+
+  regenBtn.addEventListener("click", function () {
+    sheetsData = [];
+    render();
+  });
+  minusBtn.addEventListener("click", function () {
+    if (sheetCount > 1) { sheetCount--; render(); }
+  });
+  plusBtn.addEventListener("click", function () {
+    if (sheetCount < MAX_SHEETS) { sheetCount++; render(); }
+  });
   printBtn.addEventListener("click", function () { window.print(); });
 
   render();
